@@ -25,10 +25,23 @@ service cloud.firestore {
     && validTransfer(t,id) && (uid == t.from || uid == t.to)
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cents','lastTransfer']);
   }
+  function validCardPurchase(uid) {
+   let before = resource.data.get('neonCards', []);
+   let after = request.resource.data.get('neonCards', []);
+   return signed() && request.auth.uid == uid
+    && before is list && after is list
+    && after.hasOnly(['neon-cyan','neon-purple','neon-green'])
+    && after.toSet().size() == after.size()
+    && after.hasAll(before) && after.size() == before.size() + 1
+    && resource.data.cents is int && request.resource.data.cents is int
+    && request.resource.data.cents == resource.data.cents - 100000
+    && request.resource.data.cents >= 0
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cents','neonCards']);
+  }
   match /accounts/{uid} {
    allow read: if signed() && (request.auth.uid == uid || admin());
    allow create, delete: if admin();
-   allow update: if admin() || (signed() && request.resource.data.lastTransfer is string
+   allow update: if admin() || validCardPurchase(uid) || (signed() && request.resource.data.lastTransfer is string
     && validChange(uid,request.resource.data.lastTransfer));
   }
   match /transfers/{id} {
