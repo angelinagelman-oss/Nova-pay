@@ -40,7 +40,11 @@ service cloud.firestore {
   }
   match /accounts/{uid} {
    allow read: if signed() && (request.auth.uid == uid || admin());
-   allow create, delete: if admin();
+   allow create: if admin() || (signed() && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['cents','history'])
+    && request.resource.data.cents is int && request.resource.data.cents == 0
+    && request.resource.data.history is list && request.resource.data.history.size() == 0);
+   allow delete: if admin();
    allow update: if admin() || validCardPurchase(uid) || (signed() && request.resource.data.lastTransfer is string
     && validChange(uid,request.resource.data.lastTransfer));
   }
