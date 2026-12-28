@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function admin() { return signed() && request.auth.uid == "L810JI5EQ1QtAdptQ8ss3SBvA3u1"; }
+  function account(uid) { return /databases/$(database)/documents/accounts/$(uid); }
+  function transfer(id) { return /databases/$(database)/documents/transfers/$(id); }
+  function validTransfer(t,id) {
+   return signed() && t.keys().hasOnly(['from','to','cents','kind','createdAt'])
+    && t.from == request.auth.uid && t.to is string && t.to != t.from
+    && t.cents is int && t.cents > 0 && t.cents <= 100000000000
+    && t.kind in ['transfer','terminal'] && t.createdAt == request.time
+    && exists(account(t.from)) && exists(account(t.to))
+    && get(account(t.from)).data.cents is int && get(account(t.to)).data.cents is int
+    && getAfter(account(t.from)).data.cents == get(account(t.from)).data.cents - t.cents
+    && getAfter(account(t.from)).data.cents >= 0
+    && getAfter(account(t.to)).data.cents == get(account(t.to)).data.cents + t.cents
+    && getAfter(account(t.to)).data.cents <= 9007199254740991
+    && getAfter(account(t.from)).data.lastTransfer == id
+    && getAfter(account(t.to)).data.lastTransfer == id;
+  }
+  function validChange(uid,id) {
+   let t = getAfter(transfer(id)).data;
+   return !exists(transfer(id)) && existsAfter(transfer(id))
+    && validTransfer(t,id) && (uid == t.from || uid == t.to)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cents','lastTransfer']);
+  }
+  match /accounts/{uid} {
+   allow read: if signed() && (request.auth.uid == uid || admin());
+   allow create, delete: if admin();
+   allow update: if admin() || (signed() && request.resource.data.lastTransfer is string
+    && validChange(uid,request.resource.data.lastTransfer));
+  }
+  match /transfers/{id} {
+   allow create: if validTransfer(request.resource.data,id);
+   allow read: if signed() && (admin() || resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+   allow update, delete: if false;
+  }
+ }
+}
