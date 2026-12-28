@@ -48,6 +48,27 @@ service cloud.firestore {
    allow update: if admin() || validCardPurchase(uid) || (signed() && request.resource.data.lastTransfer is string
     && validChange(uid,request.resource.data.lastTransfer));
   }
+  match /publicProfiles/{uid} {
+   allow read: if signed();
+   allow create, update: if signed() && request.auth.uid == uid
+    && request.resource.data.keys().hasAll(['name','avatar'])
+    && request.resource.data.keys().hasOnly(['name','avatar'])
+    && request.resource.data.name is string
+    && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30
+    && request.resource.data.avatar in ['👤','🦊','✈️','👑','🚀','💎'];
+   allow delete: if signed() && request.auth.uid == uid;
+  }
+  match /profileBadges/{uid} {
+   allow get: if signed() && (request.auth.uid == uid || admin() || exists(/databases/$(database)/documents/publicProfiles/$(uid)));
+   allow list: if admin();
+   allow create, update: if admin()
+    && request.resource.data.keys().hasAll(['badges'])
+    && request.resource.data.keys().hasOnly(['badges'])
+    && request.resource.data.badges is list
+    && request.resource.data.badges.hasOnly(['vice','premium','og'])
+    && request.resource.data.badges.toSet().size() == request.resource.data.badges.size();
+   allow delete: if admin();
+  }
   match /transfers/{id} {
    allow create: if validTransfer(request.resource.data,id);
    allow read: if signed() && (admin() || resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
